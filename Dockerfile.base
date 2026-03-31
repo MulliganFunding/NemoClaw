@@ -121,3 +121,92 @@ RUN mkdir -p /sandbox/.openclaw-data/agents/main/agent \
 # When bumping the openclaw version, rebuild this base image.
 RUN npm install -g openclaw@2026.3.11 \
     && pip3 install --no-cache-dir --break-system-packages "pyyaml==6.0.3"
+
+# ── DevOps toolchain ────────────────────────────────────────────────────
+# Static binaries for Kubernetes, IaC, GitOps, and security workflows.
+# All tools are multi-arch (amd64/arm64) and installed to /usr/local/bin.
+# Bump versions here when upgrading; rebuild base image after changes.
+#
+# Tools: kubectl, helm, kustomize, stern, gh (GitHub CLI), argocd,
+#        opentofu, tflint, trivy, calicoctl, linkerd
+# ────────────────────────────────────────────────────────────────────────
+
+# hadolint ignore=DL3003,DL4006
+RUN set -eux \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in \
+        amd64) GOARCH=amd64; HELM_ARCH=linux-amd64; TRIVY_ARCH=Linux-64bit ;; \
+        arm64) GOARCH=arm64; HELM_ARCH=linux-arm64; TRIVY_ARCH=Linux-ARM64 ;; \
+        *) echo "Unsupported arch: $arch" >&2; exit 1 ;; \
+    esac \
+    #
+    # kubectl
+    && KUBECTL_VER=v1.34.1 \
+    && curl -fsSL -o /usr/local/bin/kubectl \
+       "https://dl.k8s.io/release/${KUBECTL_VER}/bin/linux/${GOARCH}/kubectl" \
+    && chmod +x /usr/local/bin/kubectl \
+    #
+    # helm
+    && HELM_VER=v3.17.3 \
+    && curl -fsSL "https://get.helm.sh/helm-${HELM_VER}-${HELM_ARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin --strip-components=1 "${HELM_ARCH}/helm" \
+    #
+    # kustomize
+    && KUSTOMIZE_VER=v5.6.0 \
+    && curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VER}/kustomize_${KUSTOMIZE_VER}_linux_${GOARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin kustomize \
+    #
+    # stern (multi-pod log tailing)
+    && STERN_VER=1.32.0 \
+    && curl -fsSL "https://github.com/stern/stern/releases/download/v${STERN_VER}/stern_${STERN_VER}_linux_${GOARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin stern \
+    #
+    # GitHub CLI
+    && GH_VER=2.67.0 \
+    && curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_linux_${GOARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin --strip-components=2 "gh_${GH_VER}_linux_${GOARCH}/bin/gh" \
+    #
+    # argocd
+    && ARGOCD_VER=v2.14.3 \
+    && curl -fsSL -o /usr/local/bin/argocd \
+       "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VER}/argocd-linux-${GOARCH}" \
+    && chmod +x /usr/local/bin/argocd \
+    #
+    # OpenTofu
+    && TOFU_VER=1.9.1 \
+    && curl -fsSL "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_linux_${GOARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin tofu \
+    #
+    # tflint
+    && TFLINT_VER=v0.55.1 \
+    && curl -fsSL "https://github.com/terraform-linters/tflint/releases/download/${TFLINT_VER}/tflint_linux_${GOARCH}.zip" \
+       -o /tmp/tflint.zip \
+    && apt-get update && apt-get install -y --no-install-recommends unzip=6.0-28 \
+    && unzip -o /tmp/tflint.zip -d /usr/local/bin \
+    && rm /tmp/tflint.zip \
+    && apt-get remove --purge -y unzip && apt-get autoremove --purge -y \
+    && rm -rf /var/lib/apt/lists/* \
+    #
+    # trivy (vulnerability scanner)
+    && TRIVY_VER=0.60.0 \
+    && curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_${TRIVY_ARCH}.tar.gz" \
+       | tar xz -C /usr/local/bin trivy \
+    #
+    # calicoctl
+    && CALICO_VER=v3.29.2 \
+    && curl -fsSL -o /usr/local/bin/calicoctl \
+       "https://github.com/projectcalico/calico/releases/download/${CALICO_VER}/calicoctl-linux-${GOARCH}" \
+    && chmod +x /usr/local/bin/calicoctl \
+    #
+    # linkerd CLI
+    && LINKERD_VER=edge-25.4.4 \
+    && curl -fsSL -o /usr/local/bin/linkerd \
+       "https://github.com/linkerd/linkerd2/releases/download/${LINKERD_VER}/linkerd2-cli-${LINKERD_VER}-linux-${GOARCH}" \
+    && chmod +x /usr/local/bin/linkerd \
+    #
+    # verify installs
+    && kubectl version --client \
+    && helm version --short \
+    && tofu version \
+    && gh --version \
+    && trivy --version
